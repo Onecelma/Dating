@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Messages</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/9.0.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.0.0/firebase-firestore-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.0.0/firebase-auth-compat.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+        
+        .message-popup {
+            backdrop-filter: blur(10px);
+            animation: fadeIn 0.3s ease-out;
+        }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; transform: scale(0.95); }
+            to { opacity: 1; transform: scale(1); }
+        }
+        
+        .conversation-item:hover {
+            transform: translateY(-2px);
+            transition: all 0.2s ease;
+        }
+        
+        .message-bubble {
+            animation: slideIn 0.2s ease-out;
+        }
+        
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateX(20px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+
+        .btn-primary {
+            background-color: #3b82f6;
+            color: white;
+            padding: 0.5rem 1rem;
+            border-radius: 0.5rem;
+            font-weight: 500;
+            transition: background-color 0.2s;
+        }
+        
+        .btn-primary:hover {
+            background-color: #2563eb;
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-blue-50 to-indigo-100 min-h-screen">
+    <!-- Navigation Header -->
+    <header class="bg-white shadow-sm border-b border-gray-200">
+        <div class="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
+            <div class="flex items-center space-x-4">
+                <button onclick="goHome()" class="flex items-center space-x-2 text-gray-600 hover:text-blue-600 transition-colors">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path>
+                    </svg>
+                    <span class="font-medium">Home</span>
+                </button> 
+                <h1 class="text-2xl font-bold text-gray-800">MESSAGES</h1>
+            </div> </br>
+         
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="max-w-6xl mx-auto px-4 py-8">
+        <!-- New Messages Banner -->
+        <div id="messagesNewBanner" class="bg-yellow-100 border border-yellow-300 rounded-lg p-4 mb-6 hidden">
+            <div class="flex items-center">
+                <svg class="w-5 h-5 text-yellow-600 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z"></path>
+                </svg>
+                <span class="text-yellow-800 font-medium">You have new messages!</span>
+            </div>
+        </div>
+
+        <!-- Conversations List -->
+        <div class="bg-white rounded-xl shadow-lg overflow-hidden">
+
+   <button onclick="startNewConversation()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg font-medium transition-colors flex items-center space-x-2">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
+                </svg>
+                <span>New Message</span>
+            </button>
+            <div class="p-6 border-b border-gray-200">
+                <h2 class="text-xl font-semibold text-gray-800">Recent Conversations</h2>
+                <p class="text-gray-600 mt-1">Click on any conversation to continue messaging</p>
+            </div>
+            
+            <div id="allChats" class="divide-y divide-gray-100">
+                <!-- Conversations will be populated here -->
+            </div>
+            
+            <!-- Empty State -->
+            <div id="emptyState" class="p-12 text-center text-gray-500 hidden">
+                <svg class="w-16 h-16 mx-auto mb-4 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"></path>
+                </svg>
+                <h3 class="text-lg font-medium text-gray-800 mb-2">No conversations yet</h3>
+                <p class="text-gray-600">Start a new conversation to begin messaging</p>
+            </div>
+        </div>
+    </main>
+
+    <!-- Message Popup Modal -->
+    <div id="messagePopup" class="fixed inset-0 bg-black bg-opacity-50 message-popup hidden z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-md max-h-[80vh] flex flex-col">
+            <!-- Popup Header -->
+            <div class="p-6 border-b border-gray-200 flex items-center justify-between">
+                <div class="flex items-center space-x-3">
+                    <div class="w-10 h-10 bg-gradient-to-r from-blue-500 to-purple-600 rounded-full flex items-center justify-center text-white font-semibold text-2xl" id="chatUserEmoji">
+                        👤
+                    </div>
+                    <div>
+                        <h3 class="font-semibold text-gray-800" id="chatUserName">User Name</h3>
+                        <p class="text-sm text-green-600" id="chatUserInfo">Online</p>
+                    </div>
+                </div>
+                <button onclick="closeMessagePopup()" class="text-gray-400 hover:text-gray-600 transition-colors">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                    </svg>
+                </button>
+            </div>
+            
+            <!-- Messages Area -->
+            <div class="flex-1 overflow-y-auto p-4 space-y-4" id="chatMessages">
+                <!-- Messages will be populated here -->
+            </div>
+            
+            <!-- Message Input -->
+            <div class="p-4 border-t border-gray-200">
+                <div class="flex space-x-3">
+                    <input 
+                        type="text" 
+                        id="messageInput" 
+                        placeholder="Type your message..." 
+                        class="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                        onkeypress="handleMessageKeyPress(event)"
+                    >
+                    <button 
+                        id="sendMessageBtn"
+                        onclick="sendMessageFn()" 
+                        class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg transition-colors flex items-center justify-center"
+                    >
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Friends Selection Modal -->
+    <div id="friendsModal" class="fixed inset-0 bg-black bg-opacity-50 hidden z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-md max-h-[80vh] flex flex-col">
+            <div class="p-6 border-b border-gray-200 flex items-center justify-between">
+                <h3 class="text-xl font-semibold text-gray-800">Select Friend to Message</h3>
+                <button onclick="closeFriendsModal()" class="text-gray-400 hover:text-gray-600 transition-colors">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                    </svg>
+                </button>
+            </div>
+            <div class="flex-1 overflow-y-auto p-4" id="friendsList">
+                <!-- Friends will be populated here -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Global notification for new messages -->
+    <div id="newMessagesNotification" class="fixed top-4 right-4 bg-yellow-500 text-white px-4 py-2 rounded-lg shadow-lg hidden">
+        New messages available!
+    </div>
+
+    <script>
+        // Initialize Firebase
+        const firebaseConfig = {
+            apiKey: "AIzaSyCn55poT-Cwqc0pf3yq7ENJaFxe5LPiY1c",
+            authDomain: "celma-one.firebaseapp.com",
+            projectId: "celma-one",
+            storageBucket: "celma-one.firebasestorage.app",
+            messagingSenderId: "175778538918",
+            appId: "1:175778538918:web:a2311dd94035fb8d391b67",
+            measurementId: "G-L3GF1L5E82"
+        };
+        
+        if (!firebase.apps.length) {
+            firebase.initializeApp(firebaseConfig);
+        }
+        const db = firebase.firestore();
+        const auth = firebase.auth();
+
+        // --- Messages-specific State ---
+        let currentUser = null;
+        let chats = [];
+        let unreadChats = [];
+        let activeChatUser = null;
+        let activeChatId = null;
+        let chatMessageUnsub = null;
+
+        // --- Messages-specific DOM Elements ---
+        const allChatsDiv = document.getElementById('allChats');
+        const messagesNewBanner = document.getElementById('messagesNewBanner');
+        const messagePopup = document.getElementById('messagePopup');
+        const chatUserEmoji = document.getElementById('chatUserEmoji');
+        const chatUserName = document.getElementById('chatUserName');
+        const chatUserInfo = document.getElementById('chatUserInfo');
+        const chatMessages = document.getElementById('chatMessages');
+        const messageInput = document.getElementById('messageInput');
+        const sendMessageBtn = document.getElementById('sendMessageBtn');
+        const newMessagesNotification = document.getElementById('newMessagesNotification');
+        const friendsModal = document.getElementById('friendsModal');
+        const friendsList = document.getElementById('friendsList');
+
+        // --- Auth State Change Listener ---
+        auth.onAuthStateChanged(async (user) => {
+            if (user) {
+                currentUser = user;
+                loadChats();
+                
+                const friendIdToOpen = sessionStorage.getItem('openChatWithFriendId');
+                if (friendIdToOpen) {
+                    sessionStorage.removeItem('openChatWithFriendId');
+                    setTimeout(() => {
+                        window.openChatWithUser(friendIdToOpen);
+                    }, 200);
+                }
+            } else {
+                window.location.href = 'index.html';
+            }
+        });
+
+        // --- Chat Loading Functions ---
+        function loadChats() {
+            if (!currentUser || !allChatsDiv) return;
+
+            allChatsDiv.innerHTML = '<div class="text-gray-500 text-center py-4">Loading conversations...</div>';
+
+            db.collection('chats')
+                .where('users', 'array-contains', currentUser.uid)
+                .orderBy('lastTimestamp', 'desc')
+                .onSnapshot(async (snapshot) => {
+                    console.log('Firestore snapshot received for chats. Number of documents:', snapshot.docs.length);
+                    
+                    chats = [];
+                    unreadChats = [];
+
+                    const chatPromises = snapshot.docs.map(async (doc) => {
+                        const data = doc.data();
+                        const otherUserId = data.users.find(uid => uid !== currentUser.uid);
+
+                        if (!otherUserId) {
+                            console.warn("Chat document found with missing 'otherUserId'. Skipping:", doc.id);
+                            return null;
+                        }
+
+                        const userDoc = await db.collection('users').doc(otherUserId).get();
+                        if (!userDoc.exists) {
+                            console.warn("User document not found for chat participant:", otherUserId, ". Skipping chat:", doc.id);
+                            return null;
+                        }
+                        const userInfo = { id: otherUserId, ...userDoc.data() };
+                        const unread = data[`unread_${currentUser.uid}`] === true;
+                        if (unread) unreadChats.push(doc.id);
+
+                        return {
+                            chatId: doc.id,
+                            lastMessage: data.lastMessage,
+                            lastTimestamp: data.lastTimestamp ? data.lastTimestamp.toDate() : null,
+                            userInfo,
+                            unread
+                        };
+                    });
+
+                    const resolvedChats = (await Promise.all(chatPromises)).filter(chat => chat !== null);
+                    chats = resolvedChats;
+
+                    renderChats();
+
+                    if (newMessagesNotification) {
+                        if (unreadChats.length > 0) {
+                            newMessagesNotification.classList.remove('hidden');
+                        } else {
+                            newMessagesNotification.classList.add('hidden');
+                        }
+                    }
+                    
+                    if (messagesNewBanner) {
+                        if (unreadChats.length > 0) {
+                            messagesNewBanner.classList.remove('hidden');
+                        } else {
+                            messagesNewBanner.classList.add('hidden');
+                        }
+                    }
+
+                }, (error) => {
+                    console.error("Error fetching chats:", error);
+                    if (allChatsDiv) {
+                        allChatsDiv.innerHTML = '<div class="text-red-500 text-center py-4">Error loading conversations. Please check your connection or try again.</div>';
+                    }
+                });
+        }
+
+        function renderChats() {
+            if (!allChatsDiv) return;
+            allChatsDiv.innerHTML = '';
+            
+            if (chats.length === 0) {
+                document.getElementById('emptyState').classList.remove('hidden');
+                return;
+            }
+            
+            document.getElementById('emptyState').classList.add('hidden');
+            
+            chats.forEach(chat => {
+                const chatDiv = document.createElement('div');
+                chatDiv.className = `conversation-item p-6 hover:bg-gray-50 cursor-pointer transition-all duration-200 ${chat.unread ? 'bg-yellow-50 border-l-4 border-yellow-400' : ''}`;
+                chatDiv.innerHTML = `
+                    <div class="flex items-center space-x-4">
+                        <img src="${chat.userInfo.photoURL || 'logo.png'}" alt="${chat.userInfo.nickname || chat.userInfo.displayName || 'User'}" class="w-12 h-12 rounded-full object-cover" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+                        <div class="w-12 h-12 bg-gradient-to-r from-blue-500 to-purple-600 rounded-full items-center justify-center text-white font-semibold text-lg hidden">
+                            ${getGenderEmoji(chat.userInfo.gender)}
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <div class="flex items-center justify-between mb-1">
+                                <h3 class="font-semibold text-gray-800 truncate">${chat.userInfo.nickname || chat.userInfo.displayName || 'User'}</h3>
+                                <span class="text-sm text-gray-500">${chat.lastTimestamp ? getTimeAgo(chat.lastTimestamp) : ''}</span>
+                            </div>
+                            <div class="text-sm text-gray-500 mb-1">${chat.userInfo.gender ? chat.userInfo.gender.charAt(0).toUpperCase() + chat.userInfo.gender.slice(1) : ''}${chat.userInfo.age ? ', Age ' + chat.userInfo.age : ''}</div>
+                            <p class="text-gray-600 truncate ${chat.unread ? 'font-bold text-yellow-700' : ''}">${chat.lastMessage ? truncate(chat.lastMessage, 50) : 'Start a conversation!'}</p>
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <button class="btn-primary" onclick="event.stopPropagation(); openChatWithUser('${chat.userInfo.id}')">
+                                Message
+                            </button>
+                            ${chat.unread ? '<span class="text-xs font-bold text-yellow-600 bg-yellow-200 px-2 py-1 rounded-full">NEW</span>' : ''}
+                        </div>
+                    </div>
+                `;
+                chatDiv.onclick = () => openChatWithUser(chat.userInfo.id);
+                allChatsDiv.appendChild(chatDiv);
+            });
+        }
+
+        // --- Chat Popup Functions ---
+        window.openChatWithUser = async function(friendId) {
+            if (!currentUser || !messagePopup) return;
+            activeChatUser = friendId;
+            const doc = await db.collection('users').doc(friendId).get();
+            if (!doc.exists) {
+                console.error("Attempted to open chat with non-existent user:", friendId);
+                return;
+            }
+            const data = doc.data();
+            if (chatUserName) chatUserName.textContent = data.nickname || data.displayName || 'User';
+            if (chatUserInfo) chatUserInfo.textContent = `${data.gender || ''}${data.age ? ', Age ' + data.age : ''}`;
+            if (chatUserEmoji) chatUserEmoji.textContent = getGenderEmoji(data.gender);
+            messagePopup.classList.remove('hidden');
+            loadChatMessages(friendId);
+            markMessagesAsRead(friendId);
+        };
+
+        window.closeMessagePopup = function() {
+            if (messagePopup) messagePopup.classList.add('hidden');
+            if (chatMessages) chatMessages.innerHTML = '';
+            activeChatUser = null;
+            if (chatMessageUnsub) {
+                chatMessageUnsub();
+                chatMessageUnsub = null;
+            }
+            loadChats();
+        };
+
+        function loadChatMessages(friendId) {
+            if (!currentUser || !chatMessages) return;
+            const chatId = [currentUser.uid, friendId].sort().join('_');
+            activeChatId = chatId;
+            chatMessages.innerHTML = '<div class="text-gray-400 text-center">Loading messages...</div>';
+            if (chatMessageUnsub) chatMessageUnsub();
+
+            chatMessageUnsub = db.collection('chats').doc(chatId)
+                .collection('messages').orderBy('timestamp')
+                .onSnapshot(snapshot => {
+                    chatMessages.innerHTML = '';
+                    if (snapshot.empty) {
+                        chatMessages.innerHTML = '<div class="text-gray-400 text-center">No messages yet. Say hello!</div>';
+                    } else {
+                        snapshot.forEach(doc => {
+                            const msg = doc.data();
+                            const isMe = msg.sender === currentUser.uid;
+                            const msgDiv = document.createElement('div');
+                            msgDiv.className = `message-bubble flex ${isMe ? 'justify-end' : 'justify-start'}`;
+                            msgDiv.innerHTML = `
+                                <div class="max-w-xs lg:max-w-md px-4 py-2 rounded-lg ${isMe ? 'bg-blue-600 text-white' : 'bg-gray-200 text-gray-800'}">
+                                    <p class="text-sm">${msg.text}</p>
+                                    <p class="text-xs mt-1 ${isMe ? 'text-blue-100' : 'text-gray-500'}">${msg.timestamp ? new Date(msg.timestamp.toDate()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}</p>
+                                </div>
+                            `;
+                            chatMessages.appendChild(msgDiv);
+                        });
+                    }
+                    chatMessages.scrollTop = chatMessages.scrollHeight;
+                }, (error) => {
+                    console.error("Error loading chat messages:", error);
+                    chatMessages.innerHTML = '<div class="text-red-500 text-center">Failed to load messages.</div>';
+                });
+        }
+
+        window.sendMessageFn = async function() {
+            if (!currentUser || !activeChatUser) return;
+            const text = messageInput ? messageInput.value.trim() : '';
+            if (!text) return;
+
+            const chatId = [currentUser.uid, activeChatUser].sort().join('_');
+            const msgData = {
+                text,
+                sender: currentUser.uid,
+                receiver: activeChatUser,
+                timestamp: firebase.firestore.FieldValue.serverTimestamp(),
+                read: false
+            };
+            try {
+                await db.collection('chats').doc(chatId).collection('messages').add(msgData);
+                await db.collection('chats').doc(chatId).set({
+                    users: [currentUser.uid, activeChatUser],
+                    lastMessage: text,
+                    lastTimestamp: firebase.firestore.FieldValue.serverTimestamp(),
+                    [`unread_${activeChatUser}`]: true,
+                    [`unread_${currentUser.uid}`]: false
+                }, { merge: true });
+                if (messageInput) messageInput.value = '';
+            } catch (error) {
+                console.error("Error sending message:", error);
+                alert("Failed to send message. Please try again.");
+            }
+        };
+
+        function markMessagesAsRead(friendId) {
+            if (!currentUser) return;
+            const chatId = [currentUser.uid, friendId].sort().join('_');
+            db.collection('chats').doc(chatId).update({
+                [`unread_${currentUser.uid}`]: false
+            }).catch(error => {
+                console.error("Error marking messages as read:", error);
+            });
+        }
+
+        // --- Friends Modal Functions ---
+        async function startNewConversation() {
+            if (!currentUser) return;
+            
+            friendsList.innerHTML = '<div class="text-gray-500 text-center py-4">Loading friends...</div>';
+            friendsModal.classList.remove('hidden');
+            
+            try {
+                // Get user's friends
+                const userDoc = await db.collection('users').doc(currentUser.uid).get();
+                const userData = userDoc.data();
+                const friends = userData.friends || [];
+                
+                if (friends.length === 0) {
+                    friendsList.innerHTML = '<div class="text-gray-500 text-center py-8">No friends found. Add some friends first!</div>';
+                    return;
+                }
+                
+                // Fetch friend details
+                const friendPromises = friends.map(async (friendId) => {
+                    const friendDoc = await db.collection('users').doc(friendId).get();
+                    if (friendDoc.exists) {
+                        return { id: friendId, ...friendDoc.data() };
+                    }
+                    return null;
+                });
+                
+                const friendsData = (await Promise.all(friendPromises)).filter(friend => friend !== null);
+                
+                friendsList.innerHTML = '';
+                friendsData.forEach(friend => {
+                    const friendDiv = document.createElement('div');
+                    friendDiv.className = 'flex items-center justify-between p-3 mb-3 rounded-lg bg-gray-50 hover:bg-gray-100 transition-colors';
+                    friendDiv.innerHTML = `
+                        <div class="flex items-center space-x-3">
+                            <img src="${friend.photoURL || 'logo.png'}" alt="${friend.nickname || friend.displayName || 'User'}" class="w-10 h-10 rounded-full object-cover" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+                            <div class="w-10 h-10 bg-gradient-to-r from-blue-500 to-purple-600 rounded-full items-center justify-center text-white font-semibold hidden">
+                                ${getGenderEmoji(friend.gender)}
+                            </div>
+                            <div>
+                                <div class="font-semibold text-gray-800">${friend.nickname || friend.displayName || 'User'}</div>
+                                <div class="text-sm text-gray-500">${friend.gender ? friend.gender.charAt(0).toUpperCase() + friend.gender.slice(1) : ''}${friend.age ? ', Age ' + friend.age : ''}</div>
+                            </div>
+                        </div>
+                        <button class="btn-primary" onclick="selectFriendToMessage('${friend.id}')">
+                            Message
+                        </button>
+                    `;
+                    friendsList.appendChild(friendDiv);
+                });
+                
+            } catch (error) {
+                console.error("Error loading friends:", error);
+                friendsList.innerHTML = '<div class="text-red-500 text-center py-4">Error loading friends. Please try again.</div>';
+            }
+        }
+
+        function selectFriendToMessage(friendId) {
+            closeFriendsModal();
+            setTimeout(() => {
+                openChatWithUser(friendId);
+            }, 100);
+        }
+
+        function closeFriendsModal() {
+            friendsModal.classList.add('hidden');
+        }
+
+        // --- Utility Functions ---
+        function truncate(str, n) {
+            return (str && str.length > n) ? str.substr(0, n - 1) + '…' : (str || "");
+        }
+
+        function getGenderEmoji(gender) {
+            if (!gender) return '👤';
+            gender = gender.toLowerCase();
+            if (gender === 'male') return '👨';
+            if (gender === 'female') return '👩';
+            if (gender === 'non-binary') return '🧑';
+            return '👤';
+        }
+
+        function getTimeAgo(timestamp) {
+            const now = new Date();
+            const diff = now - timestamp;
+            const minutes = Math.floor(diff / 60000);
+            const hours = Math.floor(diff / 3600000);
+            const days = Math.floor(diff / 86400000);
+            
+            if (days > 0) return `${days}d ago`;
+            if (hours > 0) return `${hours}h ago`;
+            if (minutes > 0) return `${minutes}m ago`;
+            return 'Just now';
+        }
+
+        // --- Event Handlers ---
+        function handleMessageKeyPress(event) {
+            if (event.key === 'Enter') {
+                sendMessageFn();
+            }
+        }
+
+        function goHome() {
+            window.location.href = 'home.html';
+        }
+
+        // Close modals when clicking outside
+        messagePopup.addEventListener('click', function(e) {
+            if (e.target === this) {
+                closeMessagePopup();
+            }
+        });
+
+        friendsModal.addEventListener('click', function(e) {
+            if (e.target === this) {
+                closeFriendsModal();
+            }
+        });
+
+        // Panel Navigation Functions (Globally accessible)
+        window.showFriendsPanelFn = function() {
+            window.location.href = 'home.html';
+        };
+        
+        window.showMessagesPanelFn = function() {
+            window.location.href = 'messages.html';
+        };
+    </script>
+<script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'980661a2712c3575',t:'MTc1ODA4ODgwNy4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
